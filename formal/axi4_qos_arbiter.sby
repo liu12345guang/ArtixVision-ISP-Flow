@@ -1,0 +1,21 @@
+[tasks]
+bmc
+prove
+
+[options]
+bmc: mode bmc
+bmc: depth 40
+prove: mode prove
+prove: depth 20
+
+[engines]
+smtbmc z3
+
+[script]
+read -formal -sv artixvision_pkg.sv
+read -formal -sv axi4_qos_arbiter.sv
+prep -top axi4_qos_arbiter
+
+[files]
+rtl/pkg/artixvision_pkg.sv
+rtl/axi_arbiter/axi4_qos_arbiter.sv

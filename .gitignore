@@ -1,0 +1,42 @@
+# Vivado & Xilinx generated artifacts (NEVER commit GUI project junk)
+*.xpr
+*.jou
+*.log
+*.str
+*.dcp
+*.bit
+*.bin
+*.ltx
+*.mcs
+*.prm
+*.runs/
+*.cache/
+*.hw/
+*.ip_user_files/
+*.sim/
+*.srcs/
+.Xil/
+build/
+
+# Simulation & Formal artifacts
+sim_build/
+results.xml
+*.vcd
+*.fst
+*.gtkw
+*.vvp
+coverage/
+obj_dir/
+formal/*_bmc/
+formal/*_prove/
+formal/*_cover/
+
+# Python & IDE
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+.vscode/
+.idea/
+.DS_Store

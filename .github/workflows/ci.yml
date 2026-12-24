@@ -1,0 +1,75 @@
+name: FPGA RTL CI (Lint, Golden Model, cocotb, Formal)
+
+on:
+  push:
+    branches: [ main, develop ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  lint-and-golden:
+    name: Static Lint & Bit-Accurate Golden Model
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Verilator & Python dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y verilator python3-pip python3-numpy python3-opencv
+          pip3 install --break-system-packages cocotb==2.0.0 cocotbext-axi pytest pillow
+
+      - name: Run Python Static RTL Audit
+        run: make audit
+
+      - name: Run Verilator Strict Lint (-Wall -Werror)
+        run: make lint
+
+      - name: Run Bit-Accurate ISP & Optical Flow Golden Models
+        run: make golden
+
+  cocotb-sim:
+    name: cocotb 2.0 + Verilator Simulation & Coverage
+    needs: lint-and-golden
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        suite:
+          - test_async_fifo
+          - test_axi4_arbiter
+          - test_isp_pipeline
+          - test_lk_flow
+          - test_udp_stack
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Verilator & cocotb
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y verilator python3-pip python3-numpy python3-opencv
+          pip3 install --break-system-packages cocotb==2.0.0 cocotbext-axi pytest pillow
+
+      - name: Generate Golden Vectors
+        run: make golden
+
+      - name: Run cocotb Suite (${{ matrix.suite }})
+        run: make -C tb/${{ matrix.suite }} SIM=verilator COVERAGE=1
+
+  formal-proofs:
+    name: SymbiYosys Formal Verification
+    needs: lint-and-golden
+    runs-on: ubuntu-24.04
+    container:
+      image: hdlc/formal:all
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Prove Async FIFO Safety & Liveness
+        run: sby -f formal/async_fifo.sby
+
+      - name: Prove Skid Buffer Backpressure Invariants
+        run: sby -f formal/skid_buffer.sby
+
+      - name: Prove AXI4 QoS Arbiter Deadlock-Freedom
+        run: sby -f formal/axi4_qos_arbiter.sby

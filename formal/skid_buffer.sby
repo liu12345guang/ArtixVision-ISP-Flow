@@ -1,0 +1,19 @@
+[tasks]
+bmc
+prove
+
+[options]
+bmc: mode bmc
+bmc: depth 30
+prove: mode prove
+prove: depth 15
+
+[engines]
+smtbmc z3
+
+[script]
+read -formal -sv skid_buffer.sv
+prep -top skid_buffer
+
+[files]
+rtl/common/skid_buffer.sv
