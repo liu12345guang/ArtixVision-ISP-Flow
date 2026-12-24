@@ -7,8 +7,8 @@ on:
     branches: [ main ]
 
 jobs:
-  lint-and-golden:
-    name: Static Lint & Bit-Accurate Golden Model
+  lint-golden-and-sim:
+    name: Static Audit, Verilator Lint, Golden Model & 8-Suite cocotb Regression
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -17,48 +17,29 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y verilator python3-pip python3-numpy python3-opencv
-          pip3 install --break-system-packages cocotb==2.0.0 cocotbext-axi pytest pillow
+          # Pin cocotb==1.9.2 to match Ubuntu 24.04 apt Verilator (5.020) cleanly
+          pip3 install --break-system-packages cocotb==1.9.2 pytest pillow
 
       - name: Run Python Static RTL Audit
-        run: make audit
+        run: python3 scripts/rtl_audit.py --rtl-dir rtl
 
-      - name: Run Verilator Strict Lint (-Wall -Werror)
-        run: make lint
+      - name: Run Verilator Strict Lint
+        run: |
+          verilator --lint-only -Wall -Wno-UNUSEDSIGNAL -Wno-UNUSEDPARAM \
+            -Wno-PINCONNECTEMPTY -Wno-DECLFILENAME --sv \
+            rtl/pkg/artixvision_pkg.sv rtl/common/*.sv rtl/axi_arbiter/*.sv \
+            rtl/isp/*.sv rtl/cv_flow/*.sv rtl/eth_udp/*.sv rtl/hdmi/*.sv \
+            rtl/board/*.sv rtl/top/artixvision_top.sv --top-module artixvision_top
 
       - name: Run Bit-Accurate ISP & Optical Flow Golden Models
-        run: make golden
+        run: python3 sim/golden_model/run_golden_suite.py --out-dir sim/vectors
 
-  cocotb-sim:
-    name: cocotb 2.0 + Verilator Simulation & Coverage
-    needs: lint-and-golden
-    runs-on: ubuntu-24.04
-    strategy:
-      fail-fast: false
-      matrix:
-        suite:
-          - test_async_fifo
-          - test_axi4_arbiter
-          - test_isp_pipeline
-          - test_lk_flow
-          - test_udp_stack
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Install Verilator & cocotb
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y verilator python3-pip python3-numpy python3-opencv
-          pip3 install --break-system-packages cocotb==2.0.0 cocotbext-axi pytest pillow
-
-      - name: Generate Golden Vectors
-        run: make golden
-
-      - name: Run cocotb Suite (${{ matrix.suite }})
-        run: make -C tb/${{ matrix.suite }} SIM=verilator COVERAGE=1
+      - name: Run All 8 cocotb + Verilator Regression Suites
+        run: python3 tb/run_all_sims.py
 
   formal-proofs:
     name: SymbiYosys Formal Verification
-    needs: lint-and-golden
+    needs: lint-golden-and-sim
     runs-on: ubuntu-24.04
     container:
       image: hdlc/formal:all

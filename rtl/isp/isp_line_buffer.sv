@@ -25,6 +25,8 @@ module isp_line_buffer #(
   output logic [DATA_W-1:0] w20_o, w21_o, w22_o
 );
 
+  localparam int unsigned COL_W = $clog2(IMG_W);
+
   // Two line buffers inferred as Xilinx Simple-Dual-Port Block RAM
   (* ram_style = "block" *) logic [DATA_W-1:0] line_buf0 [0:IMG_W-1];
   (* ram_style = "block" *) logic [DATA_W-1:0] line_buf1 [0:IMG_W-1];
@@ -64,16 +66,16 @@ module isp_line_buffer #(
   end
 
   // Clean Simple-Dual-Port BRAM access:
-  //   Cycle T   : Read line_buf0[col_cnt_q], line_buf1[col_cnt_q], write line_buf0[col_cnt_q]
-  //   Cycle T+1 : Write lb0_rd_q into line_buf1[col_d1_q] (exact same column, zero skew)
+  //   Cycle T   : Read line_buf0[col_cnt_q[COL_W-1:0]], line_buf1[col_cnt_q[COL_W-1:0]], write line_buf0[col_cnt_q[COL_W-1:0]]
+  //   Cycle T+1 : Write lb0_rd_q into line_buf1[col_d1_q[COL_W-1:0]] (exact same column, zero skew)
   always_ff @(posedge clk_i) begin
     if (pix_valid_i) begin
-      lb0_rd_q             <= line_buf0[col_cnt_q];
-      lb1_rd_q             <= line_buf1[col_cnt_q];
-      line_buf0[col_cnt_q] <= pix_data_i;
+      lb0_rd_q             <= line_buf0[col_cnt_q[COL_W-1:0]];
+      lb1_rd_q             <= line_buf1[col_cnt_q[COL_W-1:0]];
+      line_buf0[col_cnt_q[COL_W-1:0]] <= pix_data_i;
     end
     if (valid_d1_q) begin
-      line_buf1[col_d1_q]  <= lb0_rd_q;
+      line_buf1[col_d1_q[COL_W-1:0]]  <= lb0_rd_q;
     end
   end
 

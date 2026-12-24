@@ -1,41 +1,24 @@
 # Engineering Self-Review & Optimization Log (`ArtixVision-ISP-Flow`)
 
-This log documents real hardware, CDC, protocol, and numerical precision issues caught and fixed during autonomous multi-round RTL & golden-model reviews.
+This log documents **10 real hardware, CDC, protocol, numerical precision, and Verilator/CI issues** caught and fixed across 3 autonomous engineering review rounds.
 
 ---
 
-## Round 1 — Architectural & CDC Audit (Pre-Simulation)
+## Round 1 — Architectural & CDC Audit
 
-### [FIX-001] Critical: Missing CDC Crossing on `mig_ui_clk -> gmii_clk` UDP TX Path
-- **Location**: `rtl/top/artixvision_top.sv`
-- **Root Cause**: Initial top-level wiring connected `rd_rvalid[2]` and `rd_rdata[2][7:0]` (`100 MHz mig_ui_clk`) directly into `rgmii_udp_stack` (`125 MHz gmii_clk`), causing multi-bit metastability and dropped/corrupted video bytes.
-- **Fix**: Inserted parameterized `async_fifo #(.DATA_W(9), .ADDR_W(9)) u_async_fifo_udp_tx` packing `{rd_rlast[2], rd_rdata[2][7:0]}` with Gray-code pointers and `tx_payload_ready_o` flow control.
+- **[FIX-001] Missing CDC on `mig_ui_clk -> gmii_clk` UDP TX (`artixvision_top.sv`)**: Inserted `async_fifo #(.DATA_W(9), .ADDR_W(9)) u_async_fifo_udp_tx` packing `{rd_rlast[2], rd_rdata[2][7:0]}`.
+- **[FIX-002] Optical Flow -> HDMI Overlay CDC Hazard (`artixvision_top.sv`)**: Widened `u_async_fifo_hdmi` to 25-bit (`{flow_motion_flag, flow_mag, rgb565}`) for atomic CDC and pixel alignment.
+- **[FIX-003] AXI4 Write Burst `WLAST` Violation (`artixvision_top.sv`)**: Replaced constant `m0_wlast_i=1` with a strict 16-beat burst sequencer + 256B 4KB-aligned offset counter.
+- **[FIX-004] Dual-Line BRAM 1-Column Horizontal Skew (`isp_line_buffer.sv`)**: Separated `line_buf1` write port to trigger on `valid_d1_q` using aligned `col_d1_q`.
 
-### [FIX-002] Critical: Optical Flow Overlay CDC Hazard (`mig_ui_clk -> hdmi_pix_clk`)
-- **Location**: `rtl/top/artixvision_top.sv`
-- **Root Cause**: `flow_motion_flag` and `flow_mag` (100 MHz) were fed directly into `hdmi_osd_overlay` (74.25 MHz), creating both a CDC hazard and pixel-to-overlay misalignment.
-- **Fix**: Widened `u_async_fifo_hdmi` from 16-bit to 25-bit (`{flow_motion_flag, flow_mag, rd_rdata[1][15:0]}`) so RGB565 pixels and optical flow metadata cross domains atomically and stay 100% pixel-aligned.
+## Round 2 — Static Audit & Bit-Accurate Golden Model Review
 
-### [FIX-003] Critical: AXI4 Write Burst `WLAST` Protocol Violation
-- **Location**: `rtl/top/artixvision_top.sv`
-- **Root Cause**: Initial draft tied `m0_wlast_i = 1'b1` while requesting `m0_awlen_i = 8'd15` (16 beats), which violates AXI4 spec and hangs MIG 7-Series write transactions.
-- **Fix**: Implemented a dedicated 16-beat write burst sequencer (`wr_beat_cnt_q`, `wr_offset_q`, `wr_aw_pending_q`) that issues `AWVALID` once 16 beats are buffered in `u_async_fifo_isp`, increments `wr_offset_q` by 256 bytes per burst (strictly 4KB-aligned), and asserts `m0_wlast` exclusively on beat 15.
+- **[FIX-005] PWL Gamma Drift of 19.0 LSB (`isp_awb_ae_gamma.sv`)**: Replaced 6-segment PWL approximation with exact 256×8-bit Gamma 1/2.2 ROM LUT, cutting max error from **19.0 LSB to 0.00 LSB**.
+- **[FIX-006] Missing `default:` Branch (`rgmii_udp_stack.sv`)**: Added `default:` to `TX_FCS` mux; static audit reached **0 Errors, 0 Warnings**.
 
-### [FIX-004] Major: 1-Column Horizontal Skew in Dual-Line BRAM Buffer
-- **Location**: `rtl/isp/isp_line_buffer.sv`
-- **Root Cause**: Writing `line_buf1[col_cnt_q] <= lb0_rd_q` on the same cycle as `lb0_rd_q <= line_buf0[col_cnt_q]` wrote the *previous* column's `lb0_rd_q` into the current column of `line_buf1`, shifting row `y-2` by 1 pixel horizontally.
-- **Fix**: Separated the `line_buf1` write port to trigger on `valid_d1_q` using the aligned `col_d1_q` address, achieving zero horizontal skew while preserving clean Xilinx Simple-Dual-Port BRAM inference.
+## Round 3 — Real Verilator 5.006 + cocotb 1.9.2 Closed-Loop Simulation
 
----
-
-## Round 2 — Automated Static Audit & Golden-Model Numerical Precision Review
-
-### [FIX-005] Major: PWL Gamma Approximation Error (19.0 LSB Max Error)
-- **Location**: `rtl/isp/isp_awb_ae_gamma.sv`
-- **Root Cause**: Running `sim/golden_model/run_golden_suite.py` revealed that the initial 6-segment piecewise-linear Gamma 1/2.2 function drifted by **19.0 LSB max / 9.24 LSB MAE** from ideal $255 \cdot (x/255)^{1/2.2}$.
-- **Fix**: Replaced `gamma_pwl()` with an exact 256×8-bit precomputed `gamma_lut()` ROM (~18 LUTs in Artix-7, zero BRAM). Re-running the golden suite confirmed **0.00 LSB max error / 0.00 LSB MAE**.
-
-### [FIX-006] Minor: Missing `default:` Branch in `rgmii_udp_stack.sv` TX FCS Mux
-- **Location**: `rtl/eth_udp/rgmii_udp_stack.sv`
-- **Root Cause**: `scripts/rtl_audit.py` flagged `case block #2 missing 'default:' branch` on `TX_FCS`.
-- **Fix**: Added explicit `default: gmii_txd_o <= 8'h00;`. Re-running `scripts/rtl_audit.py` passed with **0 Errors, 0 Warnings** across all 17 `.sv` files (3,069 LOC).
+- **[FIX-007] Parameterized BRAM Index Width Mismatch (`isp_line_buffer.sv`, `lk_optical_flow_core.sv`)**: Verilator caught `%Warning-WIDTH` when overriding `IMG_W=64` (11-bit counter indexing 64-entry RAM). Added `localparam COL_W = $clog2(IMG_W)` slicing on all BRAM indices.
+- **[FIX-008] Verilator `ALWCOMBORDER` & `UNOPTFLAT` in TMDS Encoder (`tmds_encoder.sv`)**: Refactored bitwise XOR/XNOR transition-minimization chain into scalar chain `qm0..qm7` to achieve zero warnings and zero unoptimizable combinational loops without lint pragmas.
+- **[FIX-009] Optical Flow CI Crop Window Blind Spot (`sim/golden_model/run_golden_suite.py`)**: Real `test_lk_flow` simulation returned 0 motion hits because the initial 64×64 crop `[328:392, 388:452]` sat inside a flat interior region (`Ix=Iy=0`). Shifted crop to `[296:360, 356:420]` straddling the moving corner; `test_lk_flow` passed cleanly.
+- **[FIX-010] GitHub Actions CI `cocotb` / Verilator Version Skew (`.github/workflows/ci.yml`)**: Discovered `cocotb 2.x` hard-requires `Verilator >= 5.036`, whereas Ubuntu 24.04 apt ships `5.020`. Pinned `cocotb==1.9.2` and switched CI to unified `tb/run_all_sims.py` with strict XML `<failure>` parsing; **all 8/8 suites verified PASS**.

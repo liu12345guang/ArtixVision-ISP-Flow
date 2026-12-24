@@ -209,11 +209,11 @@ def main() -> int:
     fpga_flow_ms = (1280 * 720) / 100e6 * 1000.0
 
     # 4. Export compact 64x64 cocotb hex vectors for fast CI simulation (<3s)
-    crop_bayer0 = bayer0[328:392, 388:452]
-    crop_gray0 = gray0_rtl[328:392, 388:452]
-    crop_gray1 = gray1_rtl[328:392, 388:452]
-    crop_rgb0 = rgb0_rtl[328:392, 388:452]
-    crop_mag = mag_rtl[328:392, 388:452]
+    crop_bayer0 = bayer0[296:360, 356:420]
+    crop_gray0 = gray0_rtl[296:360, 356:420]
+    crop_gray1 = gray1_rtl[296:360, 356:420]
+    crop_rgb0 = rgb0_rtl[296:360, 356:420]
+    crop_mag = mag_rtl[296:360, 356:420]
 
     np.savetxt(out_dir / "bayer0_64x64.hex", crop_bayer0.flatten(), fmt="%02x")
     np.savetxt(out_dir / "gray0_64x64.hex", crop_gray0.flatten(), fmt="%02x")

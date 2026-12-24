@@ -61,6 +61,8 @@ module lk_optical_flow_core #(
     .w20_o (c20), .w21_o (c21), .w22_o (c22)
   );
 
+  localparam int unsigned COL_W = $clog2(IMG_W);
+
   // Align previous frame by 1 row + 2 cycles using a single BRAM line delay
   (* ram_style = "block" *) logic [7:0] prev_line_ram [0:IMG_W-1];
   logic [10:0] prev_col_q;
@@ -78,8 +80,8 @@ module lk_optical_flow_core #(
 
   always_ff @(posedge clk_i) begin
     if (pix_valid_i) begin
-      prev_rd_q                 <= prev_line_ram[prev_col_q];
-      prev_line_ram[prev_col_q] <= prev_gray_i;
+      prev_rd_q                 <= prev_line_ram[prev_col_q[COL_W-1:0]];
+      prev_line_ram[prev_col_q[COL_W-1:0]] <= prev_gray_i;
     end
     prev_d1_q <= prev_rd_q;
     prev_d2_q <= prev_d1_q;

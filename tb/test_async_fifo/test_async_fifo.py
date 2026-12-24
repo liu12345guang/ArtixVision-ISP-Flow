@@ -1,7 +1,7 @@
 import random
 import cocotb
 from cocotb.clock import Clock
-from cocotb.triggers import RisingEdge, Timer
+from cocotb.triggers import RisingEdge, ReadOnly, Timer
 
 
 @cocotb.test()
@@ -45,6 +45,8 @@ async def test_async_fifo_randomized_cdc(dut):
                 dut.rd_en_i.value = 1
                 await RisingEdge(dut.rd_clk_i)
                 dut.rd_en_i.value = 0
+                # Wait for NBA update of registered rd_data_o to settle
+                await ReadOnly()
                 received.append(int(dut.rd_data_o.value))
             else:
                 dut.rd_en_i.value = 0
@@ -54,4 +56,4 @@ async def test_async_fifo_randomized_cdc(dut):
     await w_task
     await r_task
 
-    assert received == expected, f"CDC mismatch: got {len(received)} vs {len(expected)}"
+    assert received == expected, f"CDC mismatch: first diff at {[i for i,(a,b) in enumerate(zip(received,expected)) if a!=b][:5]}"

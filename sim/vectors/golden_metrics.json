@@ -5,7 +5,7 @@
   "gamma_pwl_mae_lsb": 0.0,
   "lk_motion_pixels_detected": 251,
   "lk_max_magnitude": 208,
-  "cpu_opencv_flow_ms": 256.92,
+  "cpu_opencv_flow_ms": 308.27,
   "fpga_100mhz_flow_ms": 9.216,
-  "speedup_vs_cpu": 27.88
+  "speedup_vs_cpu": 33.45
 }
